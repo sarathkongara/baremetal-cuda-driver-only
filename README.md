@@ -78,7 +78,7 @@ The Makefile checks for `nvcc` and `cuda.h` first and exits with a clear message
 
 **Do NOT boot Scissors for this without the user's separate go-ahead.** The exact next step, once that go-ahead is given, is:
 
-1. Boot Scissors into a glibc Linux image with NVIDIA driver 595.45.04 loaded (the existing Alpine PXE image carries the driver module; a glibc host image is the piece that still needs building — see "What is still missing" below).
+1. Boot Scissors from a stock Ubuntu live USB and install the driver and `nvcc` in that session. No new image is built. The exact steps are in `TESTING.md`.
 2. Copy this repo (or just `build/`) to Scissors and run, in order:
    ```sh
    ./build/driver_only build/vec_add.cubin
@@ -107,7 +107,7 @@ Verified in this workspace (this VM has gcc, no nvcc, no `cuda.h`, no GPU):
 
 Per the earlier deep research on a true bare-metal GPU driver, and applied here to a driver-only *userspace* program:
 
-* A glibc Linux host image for Scissors with driver 595 loaded (the Alpine image is musl; the CUDA container already proves the driver+CUDA side works in a container, but a driver-only host image is a separate build).
+* A permanent glibc host for Scissors. Not needed for now: S K decided not to build a new image. Stage 1/2 tests use a stock Ubuntu live USB (see `TESTING.md`).
 * Stage 2 follow-up: tensor-core `mma.sync` GEMM, then a dequantising GEMM (Q4_K/Q8_0 weights read straight from GGUF, dequantised in-kernel — otherwise HtoD traffic starves the GPU).
 * Stage 3, the large piece: weight loading into VRAM, fused GQA attention + KV cache, RoPE / RMSNorm / SwiGLU kernels, BPE tokenizer, prompt processing, sampler, and an HTTP/API surface so Dory can call it. Then, separately, the Flash readout / embeddings path.
 * Realistic effort for Stage 3 to a working 4B chat model is measured in months, not days — and the Flash decider on top of that is additional work. The driver-only route removes llama.cpp and Docker; it does not remove the transformer.

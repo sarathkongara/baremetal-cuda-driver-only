@@ -1,0 +1,121 @@
+# Test plan: Stage 1 and Stage 2 on Scissors
+
+Status: proposal. Nothing here has been run. Written 2026-11-27 (PT).
+
+## Goal
+
+Run Stage 1 (`vec_add`) and Stage 2 (`gemm`, FP16) on the RTX 4070 SUPER in Scissors.
+Use a separate Linux system. Do not change today's setup. Do not build a new image.
+
+## Facts that shape the plan
+
+- The program is a normal Linux program. It needs a Linux kernel, the NVIDIA driver (`nvidia.ko`, `nvidia-uvm.ko`, `libcuda.so`) and glibc.
+- Today's Scissors boot (Alpine over the network) uses musl. `libcuda.so` does not run on musl. So the Alpine host cannot run these programs. The Alpine host is not changed by this plan.
+- No machine we know of has `nvcc` or the CUDA headers. The `flash-gpu` image has only the CUDA runtime. The `nvidia/cuda:13.0.0-devel` image (with `nvcc`) is on Nemo only.
+- dory has no `gcc` or `make`, and no sudo to install them. So dory cannot build this code.
+- The code has not been compiled by any compiler since it was written (the first compile will happen in the test session). Expect small compile errors. Fix them in the session, then bring the fix back as a branch and PR.
+- Known good driver on Scissors today: 595.45.04, open kernel modules.
+
+## Options
+
+### A. Stock Ubuntu 24.04 desktop live USB (recommended)
+
+- Boot Scissors one time from a USB stick. Nothing is written to Scissors disks.
+- Install the driver and `nvcc` in the live session (RAM only). Build and run there.
+- After a reboot, everything in the session is gone. Scissors goes back to its normal boot.
+- Needs: one USB stick (8 GB or more), a monitor and keyboard on Scissors, internet on Scissors, about 8 GB RAM or more (not verified for Scissors).
+- Driver: NVIDIA `.run` installer, exact version 595.45.04. Same version as today's Alpine setup.
+- `nvcc`: NVIDIA apt repository, packages `cuda-nvcc-13-2` and `cuda-cudart-dev-13-2` (about 140 MB). These also bring `gcc` and `make` (`build-essential`).
+- Program files: copy a tar file from dory with `scp`, or use a second USB stick.
+
+### B. Reuse a Linux disk or image already on Scissors
+
+- No glibc Linux disk or image on Scissors is known from Infra's notes. The notes show a Windows disk and the Alpine network boot only.
+- Do not use the Windows disk. Not recommended. (Checked in notes on dory only. Scissors was not contacted.)
+
+### C. Network-boot a stock distro ISO
+
+- Needs a change on the netboot host and a new boot menu entry. That changes today's setup. Not recommended.
+
+### D. Build elsewhere, run in today's Alpine and container setup
+
+- The GPU container on Scissors is glibc and works today, so it could run the built binaries.
+- It still needs `nvcc` somewhere (for example Nemo's devel image), and it needs a change to today's setup. Not recommended for the first test.
+
+## Recommendation
+
+Option A. It is the smallest change, it needs no new image, and it leaves today's setup alone.
+
+## Manual steps for S K (Option A)
+
+Part 1: prepare (on dory and any computer)
+
+1. Download the Ubuntu 24.04 desktop ISO from ubuntu.com. Write it to the USB stick (balenaEtcher or Rufus).
+2. On dory, make the program tar file:
+   `cd ~/baremetal-cuda-driver-only && git archive --format=tar.gz -o /tmp/bcdo.tar.gz HEAD`
+   Use the branch you want to test instead of `HEAD` if needed.
+
+Part 2: boot Scissors from the stick
+
+3. Plug the stick, a monitor and a keyboard into Scissors. Make sure Scissors has a network cable.
+4. Power on Scissors. Open the one-time boot menu (key depends on the board, often F12 or F11). Choose the USB stick (UEFI entry). This does not change the normal boot order.
+5. At the Ubuntu menu, highlight "Try or Install Ubuntu". Press `e`. On the line that starts with `linux`, add `nomodeset` at the end. Press F10 to boot. (`nomodeset` stops `nouveau` from taking the GPU.)
+6. Choose "Try Ubuntu". Connect to the network. Do not choose Install. Do not open any internal disk.
+7. If the driver install says Secure Boot blocks the module, restart and turn off Secure Boot in the BIOS. Turn it back on afterwards if you want.
+
+Part 3: install tools and driver (in a terminal in the live session)
+
+8. Get build tools and kernel headers:
+   `sudo add-apt-repository universe && sudo apt update`
+   `sudo apt install -y build-essential linux-headers-$(uname -r) wget`
+   If the headers package is not found, run `sudo apt full-upgrade`, reboot into the stick, and repeat from step 5.
+9. Install `nvcc` from the NVIDIA repository:
+   `wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb`
+   `sudo dpkg -i cuda-keyring_1.1-1_all.deb && sudo apt update`
+   `sudo apt install -y cuda-nvcc-13-2 cuda-cudart-dev-13-2`
+   Do not install the `cuda` or `cuda-drivers` packages. They pull a different driver.
+10. Download the driver and check it:
+    `wget https://download.nvidia.com/XFree86/Linux-x86_64/595.45.04/NVIDIA-Linux-x86_64-595.45.04-no-compat32.run`
+    `wget https://download.nvidia.com/XFree86/Linux-x86_64/595.45.04/NVIDIA-Linux-x86_64-595.45.04-no-compat32.run.sha256sum`
+    `sha256sum -c NVIDIA-Linux-x86_64-595.45.04-no-compat32.run.sha256sum`
+    It must print `OK`.
+11. Install the driver (open kernel modules, no X files):
+    `sudo sh NVIDIA-Linux-x86_64-595.45.04-no-compat32.run --kernel-module-type=open --no-x-check --no-nouveau-check`
+    Answer "No" if it asks about X configuration or 32-bit libraries.
+12. Check the GPU:
+    `nvidia-smi`
+    It must show "RTX 4070 SUPER" and driver 595.45.04. If it does not, stop. Save the output of `dmesg | grep -i nvrm` and go to "If it fails".
+
+Part 4: get the code, build, run
+
+13. Copy the tar file from dory (replace `dory` with its address):
+    `scp saratk@dory:/tmp/bcdo.tar.gz . && mkdir bcdo && tar -xzf bcdo.tar.gz -C bcdo && cd bcdo`
+    (No network path to dory? Put the tar file on a second USB stick instead.)
+14. Build:
+    `make CUDA_HOME=/usr/local/cuda-13.2 driver_only vec_add.cubin gemm gemm_fp16.cubin`
+    Skip `gguf_dump`. It is not part of this test.
+15. Run Stage 1:
+    `./build/driver_only build/vec_add.cubin`
+    Expected: `device 0: NVIDIA GeForce RTX 4070 SUPER, compute capability 8.9` and `vecAdd ... PASS`.
+16. Run Stage 2:
+    `./build/gemm build/gemm_fp16.cubin 1024 1024 1024 20`
+    Expected: `GEMM ... PASS`, then milliseconds per GEMM and TFLOPS (CUDA cores, FP16).
+17. Save the results: run both commands again with `2>&1 | tee results.txt`, plus `nvidia-smi >> results.txt`. Copy `results.txt` to dory with `scp`, and copy any edited source files too.
+
+Part 5: finish
+
+18. Power off Scissors. Remove the stick. Next boot is the normal network boot, as before.
+
+## If it fails
+
+- Stage 1 fails with "no device" or error 999: this is a driver problem, not a code problem. Check `nvidia-smi`, `ls -l /dev/nvidia*`, and `dmesg | grep -i nvrm`.
+- Stage 1 passes and Stage 2 fails: this is likely a kernel or code problem. Save the full output.
+- Compile error in step 14: fix the file in the session, then bring the change back (step 17). Make the fix on a branch and open a PR. Do not merge without review.
+- Do not call a stage "working" until steps 15 and 16 print PASS on the real GPU.
+
+## Open points to confirm
+
+- Scissors RAM (about 8 GB or more is needed), Secure Boot state, and the one-time boot menu key.
+- Whether Scissors can reach the internet and dory over the network from the live session.
+- The apt package names in step 9 come from NVIDIA's public repository index. The `.run` options in step 11 come from NVIDIA's installer help. Neither was run here.
+- The `make` line in step 14 assumes `nvcc` sits in `/usr/local/cuda-13.2/bin` and `libcuda.so` in the system library path. The Makefile has no `LDFLAGS` hook. The driver installer puts `libcuda.so` in `/usr/lib/x86_64-linux-gnu`, which the linker searches by default. If `make` still cannot find `-lcuda`, check that path first.
