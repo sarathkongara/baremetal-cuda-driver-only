@@ -1,0 +1,53 @@
+# Build outputs
+build/
+build.stale-*/
+*.o
+*.a
+*.so
+*.cubin
+*.fatbin
+*.ptx
+*.ii
+*.cudafe*
+*.module_id
+*.out
+
+# Compiled binaries from this project
+/driver_only
+/gemm
+/gguf_dump
+
+# Models and large data
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.iso
+*.img
+
+# Secrets and local config
+.env
+.env.*
+*.key
+*.pem
+*.token
+keys.toml
+vault.db
+secrets*
+*.secret
+
+# Editor and OS files
+*.swp
+*~
+.DS_Store
+.vscode/
+.idea/
+*.bak
+*.bak.*
+*.log

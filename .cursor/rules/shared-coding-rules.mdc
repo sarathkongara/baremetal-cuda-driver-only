@@ -1,0 +1,48 @@
+---
+description: Shared coding rules for this repository
+alwaysApply: true
+---
+
+# Shared coding rules (short version)
+
+These rules apply to every coding agent in this repo. This is the short version of S K's shared rules.
+
+## Languages and libraries
+
+- Go and Rust are both preferred languages. Choose the one that fits the project.
+- Existing Go and Rust repos stay in their language. Existing Python, pnpm, and Node repos stay as they are until S K approves a migration. Do not rewrite a repo without his approval.
+- Standard library first: the Go standard library, or Rust `std`. Avoid external libraries and crates unless they are truly needed.
+- Add a third-party module or crate only when a local version of the same behavior would take more than 10,000 lines. Before you add one, name the component, why the local version would exceed 10,000 lines, and the dependency.
+- No Node.js or npm. This rule is absolute. Do not use `node`, `npm`, `npx`, `corepack`, `yarn`, `pnpm`, Bun, or Deno. Do not create `package.json`, lockfiles, or `node_modules`. Do not use bundlers or JavaScript app frameworks (webpack, esbuild, Parcel, CRA, Vite, React, Vue, and so on).
+- Hand-written HTML, CSS, and browser JavaScript with no build step and no package install is allowed.
+
+## Configuration, data, and secrets
+
+- Every configuration file is TOML.
+- All persistent data is in encrypted SQLite. Never create an unencrypted database. In Go, use `database/sql` with `gosqlite.org` and `gosqlite.org/vfs/crypto`. In Rust, one SQLite crate is allowed, and every database is opened encrypted.
+- Secrets belong only in uncommitted `keys.toml` and `vault.db`. Do not use environment variables for secrets.
+- Never print or commit keys or tokens. Never log secrets or credential-bearing URLs.
+
+## Workflow
+
+- Never commit to `main`. Use a short-named branch, then open a pull request.
+- Write short, plain commit messages. Make one logical change per commit.
+- Run the existing tests and fix failures before you open a pull request.
+- A second agent or tool reviews the diff before merge.
+- Do not force-push, run `reset --hard`, rewrite pushed history, or delete branches without approval.
+- Back up a live file or config before you edit it. Never overwrite the local `config.toml` or `keys.toml` unless asked.
+
+## Machines
+
+- dory is for development.
+- Nemo is for live deploys and final-app testing only. Never develop on Nemo.
+- Marlin and Scissors are shared compute. Use them only when a job needs them.
+
+## Cloud agents and escalation
+
+- Use a cloud agent only with S K's OK each time, requested through Chief of Staff.
+- Stop and escalate to Chief of Staff on failures, rate limits, unclear scope, anything destructive, installs, spending, or sign-ups.
+
+## Writing style
+
+Write replies and documents in Simplified Technical English (ASD-STE100): short sentences, simple words, active voice, one idea per sentence, and the same word for the same thing.
